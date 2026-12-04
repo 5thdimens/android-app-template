@@ -194,6 +194,30 @@ class SecureDatabaseMigrationTest {
         }
     }
 
+    @Test fun resumesVersionThreeFreshInitializationAfterUpgrade() = runBlocking {
+        for (stage in listOf(MigrationCheckpoint.FRESH_COPY_SYNCED, MigrationCheckpoint.FRESH_RENAMED)) {
+            clean(); vault = MemoryVault()
+            try { migration { if (it == stage) throw IOExceptionForTest() }.prepare() } catch (_: IOExceptionForTest) { }
+            val candidate = if (stage == MigrationCheckpoint.FRESH_COPY_SYNCED) pending else secure
+            assertTrue(candidate.exists())
+            val key = vault.secret!!.copyOfRange(2, 34)
+            try {
+                val flags = net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READWRITE or net.zetetic.database.sqlcipher.SQLiteDatabase.NO_LOCALIZED_COLLATORS
+                net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(candidate.path, sqlCipherPassword(key), null, flags, net.zetetic.database.DatabaseErrorHandler { _, _ -> }, null).use { db ->
+                    db.execSQL("DROP TABLE durable_jobs")
+                    db.execSQL("CREATE TABLE durable_jobs (id TEXT NOT NULL PRIMARY KEY, type TEXT NOT NULL, payload BLOB NOT NULL, uniqueName TEXT, uniquenessPolicy TEXT NOT NULL, network TEXT NOT NULL, requiresCharging INTEGER NOT NULL, requiresBatteryNotLow INTEGER NOT NULL, retryStrategy TEXT NOT NULL, initialDelayMillis INTEGER NOT NULL, maxAttempts INTEGER NOT NULL, state TEXT NOT NULL, attempts INTEGER NOT NULL, enqueuedAtMillis INTEGER NOT NULL, notBeforeMillis INTEGER NOT NULL, runToken TEXT, lastErrorCode TEXT)")
+                    db.execSQL("CREATE INDEX index_durable_jobs_state_notBeforeMillis ON durable_jobs (state, notBeforeMillis)")
+                    db.execSQL("UPDATE room_master_table SET identity_hash = '1d3118d9519d647b5ebe0c1d3669c957' WHERE id = 42")
+                    db.execSQL("PRAGMA user_version = 3")
+                }
+                val prepared = migration().prepare()
+                val room = encryptedRoom(prepared.key)
+                try { assertTrue(room.durableJobs().observeAll().first().isEmpty()) }
+                finally { room.close(); prepared.key.fill(0) }
+            } finally { key.fill(0) }
+        }
+    }
+
     @Test fun upgradesExistingEncryptedVersionTwoWithoutLosingRecords() = runBlocking {
         val initial = migration().prepare()
         val room = encryptedRoom(initial.key)

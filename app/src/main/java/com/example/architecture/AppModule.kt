@@ -9,6 +9,8 @@ import com.example.architecture.data.AsyncDiagnosticSink
 import com.example.architecture.data.EncryptedDiagnosticJournal
 import com.example.architecture.data.BoundedFileCache
 import com.example.architecture.data.LocationStore
+import com.example.architecture.data.RoomDurableJobMonitor
+import com.example.architecture.domain.DurableJobMonitor
 import com.example.architecture.data.SessionBoundLocationStore
 import com.example.architecture.session.SessionRuntime
 import com.example.architecture.session.CleanupSteps
@@ -51,5 +53,6 @@ object AppModule {
     @Provides @Singleton fun secretVault(@ApplicationContext context: Context): SecretVaultPort = AndroidSecretVault(context)
     @Provides fun locationTracker(tracker: AndroidLocationTracker): LocationTrackerPort = tracker
     @Provides fun jobMonitor(store: SessionBoundLocationStore): JobMonitor = store
+    @Provides @Singleton fun durableJobMonitor(@ApplicationContext context: Context): DurableJobMonitor = RoomDurableJobMonitor(context, SessionRuntime.gate)
     @Provides @Singleton fun themeRepository(@ApplicationContext context: Context): ThemeRepository = ThemeStore(context)
 }

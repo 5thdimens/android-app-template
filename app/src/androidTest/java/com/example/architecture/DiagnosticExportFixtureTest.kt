@@ -61,6 +61,7 @@ class DiagnosticExportFixtureTest {
         val journal = EncryptedDiagnosticJournal(directory, vault)
         val sink = AsyncDiagnosticSink(journal)
         val deps = object : DebugToolsDependencies {
+            override fun durableJobs(): com.example.architecture.domain.DurableJobMonitor = error("unused")
             override fun jobs(): JobMonitor = error("unused")
             override fun scheduler(): JobScheduler = error("unused")
             override fun repository(): LocationRepository = error("unused")

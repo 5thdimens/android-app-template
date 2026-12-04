@@ -39,6 +39,7 @@ import kotlinx.coroutines.withContext
 @InstallIn(SingletonComponent::class)
 internal interface DebugToolsDependencies {
     fun jobs(): JobMonitor
+    fun durableJobs(): DurableJobMonitor
     fun scheduler(): JobScheduler
     fun repository(): LocationRepository
     fun config(): OperationalConfigPort
@@ -79,6 +80,9 @@ internal fun DebugToolsRoute(theme: AppTheme, onThemeSelected: (AppTheme) -> Uni
     var jobError by remember { mutableStateOf(false) }
     val jobFlow = remember { deps.jobs().observeJobs().onEach { jobError = false }.catch { jobError = true; emit(emptyList()) } }
     val jobs by jobFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    var durableJobError by remember { mutableStateOf(false) }
+    val durableJobFlow = remember { deps.durableJobs().observeJobs().onEach { durableJobError = false }.catch { durableJobError = true; emit(emptyList()) } }
+    val durableJobs by durableJobFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     var records by remember { mutableStateOf<List<RecordedDiagnostic>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -144,6 +148,18 @@ internal fun DebugToolsRoute(theme: AppTheme, onThemeSelected: (AppTheme) -> Uni
                 message = if (result is AppResult.Success && result.value is AppResult.Success) "Synthetic location saved." else "Could not save synthetic location."
             }
         }) { Text("Add synthetic location") }
+        HorizontalDivider()
+        Text("Durable jobs", style = MaterialTheme.typography.titleLarge)
+        if (!available) Text("Session data is temporarily unavailable.")
+        else if (durableJobError) Text("Could not load durable jobs.", color = MaterialTheme.colorScheme.error)
+        else if (durableJobs.isEmpty()) Text("No durable jobs.")
+        else {
+            Text("Showing the latest ${minOf(durableJobs.size, 20)} of ${durableJobs.size} jobs.")
+            durableJobs.take(20).forEach { job ->
+                Text("${job.type} · ${job.state.name.replace('_', ' ')} · attempt ${job.attempts}/${job.maxAttempts}" +
+                    (job.lastErrorCode?.let { " · $it" } ?: ""))
+            }
+        }
         HorizontalDivider()
         Text("Diagnostic events", style = MaterialTheme.typography.titleLarge)
         Text("Export includes event types, times, reasons and attempt counts. It does not include location coordinates or credentials.")

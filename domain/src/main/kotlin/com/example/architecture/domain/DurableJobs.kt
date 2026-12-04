@@ -1,6 +1,7 @@
 package com.example.architecture.domain
 
 import java.util.UUID
+import kotlinx.coroutines.flow.Flow
 
 enum class JobNetwork { NONE, ANY, UNMETERED }
 enum class JobUniqueness { KEEP_EXISTING, REPLACE, APPEND }
@@ -31,3 +32,18 @@ class JobDefinition(
     fun payload(): ByteArray = payloadBytes.copyOf()
 }
 data class JobEnqueueResult(val id: UUID, val inserted: Boolean)
+
+enum class DurableJobState { QUEUED, RUNNING, RETRYING, SUCCEEDED, DEAD_LETTER, CANCELLED }
+data class DurableJobSnapshot(
+    val id: UUID,
+    val type: String,
+    val state: DurableJobState,
+    val attempts: Int,
+    val maxAttempts: Int,
+    val enqueuedAtMillis: Long,
+    val notBeforeMillis: Long,
+    val lastErrorCode: String?,
+)
+
+/** Job history excludes serialized payloads. An unavailable session emits an empty list. */
+fun interface DurableJobMonitor { fun observeJobs(): Flow<List<DurableJobSnapshot>> }
