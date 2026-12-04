@@ -2,6 +2,7 @@ package com.example.architecture.domain
 
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
+import com.example.architecture.foundation.AppResult
 
 enum class JobNetwork { NONE, ANY, UNMETERED }
 enum class JobUniqueness { KEEP_EXISTING, REPLACE, APPEND }
@@ -32,6 +33,11 @@ class JobDefinition(
     fun payload(): ByteArray = payloadBytes.copyOf()
 }
 data class JobEnqueueResult(val id: UUID, val inserted: Boolean)
+
+interface DurableJobScheduler {
+    suspend fun enqueue(definition: JobDefinition, sessionGeneration: Long): AppResult<JobEnqueueResult>
+    suspend fun reconcile(): AppResult<Unit>
+}
 
 enum class DurableJobState { QUEUED, RUNNING, RETRYING, SUCCEEDED, DEAD_LETTER, CANCELLED }
 data class DurableJobSnapshot(

@@ -2,6 +2,7 @@ package com.example.architecture
 
 import android.app.Application
 import com.example.architecture.domain.JobScheduler
+import com.example.architecture.domain.DurableJobScheduler
 import com.example.architecture.session.SessionCleanupCoordinator
 import com.example.architecture.session.SessionRuntime
 import kotlinx.coroutines.flow.combine
@@ -26,6 +27,7 @@ import kotlinx.coroutines.isActive
 class ArchitectureApplication : Application(), DiagnosticsOwner {
     @Inject override lateinit var diagnostics: Diagnostics
     @Inject lateinit var scheduler: JobScheduler
+    @Inject lateinit var durableScheduler: DurableJobScheduler
     @Inject lateinit var config: OperationalConfigPort
     @Inject lateinit var sessionCleanup: SessionCleanupCoordinator
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -45,7 +47,10 @@ class ArchitectureApplication : Application(), DiagnosticsOwner {
         }
         applicationScope.launch {
             combine(config.flags.map { it.jobsEnabled }, SessionRuntime.gate.isOpen) { enabled, open -> enabled && open }.distinctUntilChanged().collect { enabled ->
-                if (enabled && scheduler.scheduleSync() is AppResult.Failure) diagnostics.log(DiagnosticEvent(DiagnosticType.SYNC_SCHEDULE_FAILED))
+                if (enabled) {
+                    if (scheduler.scheduleSync() is AppResult.Failure) diagnostics.log(DiagnosticEvent(DiagnosticType.SYNC_SCHEDULE_FAILED))
+                    if (durableScheduler.reconcile() is AppResult.Failure) diagnostics.log(DiagnosticEvent(DiagnosticType.SYNC_SCHEDULE_FAILED))
+                }
             }
         }
     }

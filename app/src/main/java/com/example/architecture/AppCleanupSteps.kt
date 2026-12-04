@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.WorkManager
 import com.example.architecture.data.SessionRecordWiper
 import com.example.architecture.data.VaultCredentialStore
+import com.example.architecture.data.DURABLE_JOB_TAG
 import com.example.architecture.domain.FileCachePort
 import com.example.architecture.domain.SecretVaultPort
 import com.example.architecture.foundation.AppError
@@ -13,6 +14,7 @@ import com.example.architecture.session.CleanupSteps
 import com.example.architecture.session.SessionRuntime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /** Only called by the cleanup coordinator after it has closed the session gate. */
@@ -32,7 +34,11 @@ class AppCleanupSteps(
     private suspend fun cancelJobs(): AppResult<Unit> = withContext(Dispatchers.IO) {
         if (SessionRuntime.gate.isOpen.value) return@withContext unavailable()
         try {
-            WorkManager.getInstance(context).cancelUniqueWork("sync-locations").result.get()
+            withContext(NonCancellable + Dispatchers.IO) {
+                val manager = WorkManager.getInstance(context)
+                manager.cancelUniqueWork("sync-locations").result.get()
+                manager.cancelAllWorkByTag(DURABLE_JOB_TAG).result.get()
+            }
             AppResult.Success(Unit)
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { AppResult.Failure(AppError.System("SESSION_JOBS_CLEAR_FAILED")) }

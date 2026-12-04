@@ -39,6 +39,8 @@ internal abstract class DurableJobDao {
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insert(job: DurableJobRow)
     @Query("SELECT * FROM durable_jobs WHERE id = :id") abstract suspend fun get(id: String): DurableJobRow?
     @Query("SELECT * FROM durable_jobs ORDER BY enqueuedAtMillis DESC, id DESC") abstract fun observeAll(): Flow<List<DurableJobRow>>
+    @Query("SELECT id FROM durable_jobs WHERE state IN ('QUEUED', 'RUNNING', 'RETRYING') ORDER BY enqueuedAtMillis, id")
+    abstract suspend fun activeIds(): List<String>
     @Query("SELECT * FROM durable_jobs AS j WHERE j.state IN ('QUEUED', 'RETRYING') AND j.attempts < j.maxAttempts AND j.notBeforeMillis <= :now AND (j.predecessorId IS NULL OR EXISTS (SELECT 1 FROM durable_jobs AS p WHERE p.id = j.predecessorId AND p.state = 'SUCCEEDED')) ORDER BY j.enqueuedAtMillis, j.id")
     abstract suspend fun ready(now: Long): List<DurableJobRow>
     @Query("SELECT * FROM durable_jobs WHERE uniqueName = :name AND state IN ('QUEUED', 'RUNNING', 'RETRYING') ORDER BY enqueuedAtMillis, id")

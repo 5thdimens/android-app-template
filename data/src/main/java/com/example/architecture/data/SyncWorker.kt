@@ -18,6 +18,8 @@ import androidx.work.WorkerParameters
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
@@ -36,15 +38,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val dao = try { LocationDatabase.get(applicationContext).locations() }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { diagnostics?.log(DiagnosticEvent(DiagnosticType.SYNC_STORAGE_FAILED)); return Result.failure() }
-        val uploader = createSyncUploader(applicationContext)
-        val processor = SyncProcessor(dao, { config.flags.value.jobsEnabled }, { diagnostics?.log(it) }, uploader::upload)
-        val registry = JobHandlerRegistry(listOf(JobHandlerRegistration(SYNC_LOCATIONS, JobHandler { payload ->
-            when {
-                payload.isNotEmpty() -> JobOutcome.Failed(AppError.Business("INVALID_SYNC_PAYLOAD"))
-                processor.run() -> JobOutcome.Retry
-                else -> JobOutcome.Complete
-            }
-        })))
+        val registry = syncJobRegistry(applicationContext, dao, { config.flags.value.jobsEnabled }, { diagnostics?.log(it) })
         // Older scheduled requests contain no type; they remain valid after upgrade.
         val type = if (inputData.keyValueMap.containsKey(JOB_TYPE_KEY)) inputData.getString(JOB_TYPE_KEY) ?: return Result.failure() else SYNC_LOCATIONS
         return when (registry.execute(type)) {
@@ -54,6 +48,21 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
     }
 }
+
+/** Shared by both workers so that a record cannot be uploaded concurrently by two paths. */
+internal fun syncJobRegistry(context: Context, dao: LocationDao, enabled: () -> Boolean, onDeadLetter: (DiagnosticEvent) -> Unit): JobHandlerRegistry {
+    val uploader = createSyncUploader(context)
+    val processor = SyncProcessor(dao, enabled, onDeadLetter, uploader::upload)
+    return JobHandlerRegistry(listOf(JobHandlerRegistration(SYNC_LOCATIONS, JobHandler { payload ->
+        when {
+            payload.isNotEmpty() -> JobOutcome.Failed(AppError.Business("INVALID_SYNC_PAYLOAD"))
+            syncLock.withLock { processor.run() } -> JobOutcome.Retry
+            else -> JobOutcome.Complete
+        }
+    })))
+}
+
+private val syncLock = Mutex()
 
 /** Returns true if at least one record needs another WorkManager attempt. */
 internal class SyncProcessor(
