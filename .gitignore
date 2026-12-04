@@ -1,0 +1,17 @@
+.gradle/
+**/build/
+local.properties
+.idea/
+*.iml
+
+test-service.sqlite3*
+
+.gradle-user/
+.tmp-build/
+
+__pycache__/
+*.pyc
+
+test-config.json
+
+.kotlin/
