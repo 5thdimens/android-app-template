@@ -1,17 +1,33 @@
+# Gradle and Android build output
 .gradle/
 **/build/
-local.properties
-.idea/
-*.iml
-
-test-service.sqlite3*
-
+.kotlin/
 .gradle-user/
 .tmp-build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.aab
+*.apk
+output-metadata.json
 
-__pycache__/
-*.pyc
+# Editor, OS, and profiling files
+.idea/
+*.iml
+misc.xml
+deploymentTargetDropDown.xml
+render.experimental.xml
+*.log
+*.hprof
 
+# Local secrets and test-service data
+*.jks
+*.keystore
+google-services.json
+test-service.sqlite3*
 test-config.json
 
-.kotlin/
+# Python cache
+__pycache__/
+*.pyc
