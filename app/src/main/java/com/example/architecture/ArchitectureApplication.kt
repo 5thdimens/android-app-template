@@ -2,6 +2,7 @@ package com.example.architecture
 
 import android.app.Application
 import com.example.architecture.domain.JobScheduler
+import com.example.architecture.domain.DurableJobRepair
 import com.example.architecture.domain.DurableJobScheduler
 import com.example.architecture.session.SessionCleanupCoordinator
 import com.example.architecture.session.SessionRuntime
@@ -47,10 +48,13 @@ class ArchitectureApplication : Application(), DiagnosticsOwner {
         }
         applicationScope.launch {
             combine(config.flags.map { it.jobsEnabled }, SessionRuntime.gate.isOpen) { enabled, open -> enabled && open }.distinctUntilChanged().collect { enabled ->
-                if (enabled) {
-                    if (scheduler.scheduleSync() is AppResult.Failure) diagnostics.log(DiagnosticEvent(DiagnosticType.SYNC_SCHEDULE_FAILED))
-                    if (durableScheduler.reconcile() is AppResult.Failure) diagnostics.log(DiagnosticEvent(DiagnosticType.SYNC_SCHEDULE_FAILED))
-                }
+                if (enabled && scheduler.scheduleSync() is AppResult.Failure) diagnostics.log(DiagnosticEvent(DiagnosticType.SYNC_SCHEDULE_FAILED))
+            }
+        }
+        applicationScope.launch {
+            val active = combine(config.flags.map { it.jobsEnabled }, SessionRuntime.gate.isOpen) { enabled, open -> enabled && open }.distinctUntilChanged()
+            DurableJobRepair(durableScheduler).run(active) {
+                diagnostics.log(DiagnosticEvent(DiagnosticType.SYNC_SCHEDULE_FAILED))
             }
         }
     }
